@@ -2,7 +2,7 @@ import copy
 import os
 import subprocess
 from g import config_dir, templates_dir, DEFAULT_GID, DEFAULT_UID, data_dir
-from urllib.parse import urlsplit, unquote
+from urllib.parse import urlsplit, unquote, parse_qs
 from utils.jinja import render_jinja
 from utils.misc import prepare_dir
 
@@ -70,6 +70,8 @@ def parse_redis(redis_url):
     elif u.scheme == 'redis+sentinel':
         return {
             'sentinel_master_set': u.path.split('/')[1],
+            'redis_sentinel_username': parse_qs(u.query).get('sentinel_username', [''])[-1],
+            'redis_sentinel_password': parse_qs(u.query).get('sentinel_password', [''])[-1],
             'redis_host': u.netloc.split('@')[-1],
             'redis_password': '' if u.password is None else unquote(u.password),
             'redis_username': '' if u.username is None else unquote(u.username),
@@ -79,6 +81,8 @@ def parse_redis(redis_url):
     elif u.scheme == 'rediss+sentinel':
         return {
             'sentinel_master_set': u.path.split('/')[1],
+            'redis_sentinel_username': parse_qs(u.query).get('sentinel_username', [''])[-1],
+            'redis_sentinel_password': parse_qs(u.query).get('sentinel_password', [''])[-1],
             'redis_host': u.netloc.split('@')[-1],
             'redis_password': '' if u.password is None else unquote(u.password),
             'redis_username': '' if u.username is None else unquote(u.username),

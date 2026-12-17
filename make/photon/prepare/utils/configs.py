@@ -396,6 +396,8 @@ def get_redis_url(db, redis=None):
     'redis+sentinel://anonymous:password@host1:26379,host2:26379/mymaster/1'
     >>> get_redis_url(1, {'host':'host1:26379,host2:26379', 'sentinel_master_set':'mymaster', 'password':'password1','idle_timeout_seconds':30})
     'redis+sentinel://anonymous:password@host1:26379,host2:26379/mymaster/1?idle_timeout_seconds=30'
+    >>> get_redis_url(1, {'host':'host1:26379,host2:26379', 'sentinel_master_set':'mymaster', 'username':'muser', 'password':'mpass', 'sentinel_username':'suser', 'sentinel_password':'spass'})
+    'redis+sentinel://muser:mpass@host1:26379,host2:26379/mymaster/1?sentinel_username=suser&sentinel_password=spass'
 
     """
     kwargs = {
@@ -413,9 +415,24 @@ def get_redis_url(db, redis=None):
 
 
 def get_redis_url_param(redis=None):
+    """Returns the query string of a redis url
+
+    The sentinel credentials are only meaningful, and only added, in sentinel mode.
+
+    >>> get_redis_url_param({'idle_timeout_seconds': 30})
+    '?idle_timeout_seconds=30'
+    >>> get_redis_url_param({'sentinel_master_set': 'mymaster', 'sentinel_username': 'suser', 'sentinel_password': 'p@ss&word'})
+    '?sentinel_username=suser&sentinel_password=p%40ss%26word'
+    >>> get_redis_url_param({'sentinel_username': 'suser', 'sentinel_password': 'spass'})
+    ''
+    """
     params = {}
     if redis and 'idle_timeout_seconds' in redis:
         params['idle_timeout_seconds'] = redis['idle_timeout_seconds']
+    if redis and redis.get('sentinel_master_set'):
+        for key in ('sentinel_username', 'sentinel_password'):
+            if redis.get(key):
+                params[key] = redis[key]
     if params:
         return "?" + urlencode(params)
     return ""

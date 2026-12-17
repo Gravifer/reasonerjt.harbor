@@ -32,6 +32,12 @@ redis:
   # sentinel hosts with comma
   addr: {{redis_host}}
   sentinelMasterSet: {{sentinel_master_set}}
+{% if redis_sentinel_username %}
+  sentinelusername: {{ redis_sentinel_username | to_json }}
+{% endif %}
+{% if redis_sentinel_password %}
+  sentinelpassword: {{ redis_sentinel_password | to_json }}
+{% endif %}
 {% else %}
   addr: {{redis_host}}
 {% endif %}
