@@ -116,7 +116,7 @@ func Initialize(typ, addr string) error {
 
 	redactedAddr := addr
 	if u, err := url.Parse(addr); err == nil {
-		redactedAddr = u.Redacted()
+		redactedAddr = RedactURL(u)
 	}
 
 	options := []retry.Option{

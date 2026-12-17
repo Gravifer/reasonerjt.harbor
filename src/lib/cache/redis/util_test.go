@@ -59,6 +59,13 @@ func TestParseSentinelURL(t *testing.T) {
 	assert.Equal(t, "suser", o.SentinelUsername)
 	assert.Equal(t, "spass", o.SentinelPassword)
 
+	// without sentinel credentials, the sentinels are dialed without auth
+	url = "redis+sentinel://anonymous:password@host1:26379/mymaster/1"
+	o, err = ParseSentinelURL(url)
+	assert.NoError(t, err)
+	assert.Empty(t, o.SentinelUsername)
+	assert.Empty(t, o.SentinelPassword)
+
 	// invalid url should return err
 	url = "###"
 	_, err = ParseSentinelURL(url)

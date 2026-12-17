@@ -25,6 +25,7 @@ import (
 	"github.com/FZambia/sentinel"
 	"github.com/gomodule/redigo/redis"
 
+	"github.com/goharbor/harbor/src/lib/cache"
 	"github.com/goharbor/harbor/src/lib/log"
 )
 
@@ -78,7 +79,7 @@ func GetRedisPool(name string, rawurl string, param *PoolParam) (*redis.Pool, er
 		}
 	}
 
-	log.Debug("get redis pool:", name, u.Redacted())
+	log.Debug("get redis pool:", name, cache.RedactURL(u))
 	if u.Scheme == "redis" || u.Scheme == "rediss" {
 		pool := &redis.Pool{
 			Dial: func() (redis.Conn, error) {
@@ -110,41 +111,45 @@ func GetRedisPool(name string, rawurl string, param *PoolParam) (*redis.Pool, er
 func getSentinelPool(u *url.URL, param *PoolParam, name string) (*redis.Pool, error) {
 	ps := strings.Split(u.Path, "/")
 	if len(ps) < 2 {
-		return nil, fmt.Errorf("bad redis sentinel url: no master name, %s %s", name, u.Redacted())
+		return nil, fmt.Errorf("bad redis sentinel url: no master name, %s %s", name, cache.RedactURL(u))
 	}
 
-	log.Debug("getSentinelPool:", u.Redacted())
-	var sentinelOptions []redis.DialOption
+	log.Debug("getSentinelPool:", cache.RedactURL(u))
+	// commonOptions apply to connections to both the sentinels and the master
+	var commonOptions []redis.DialOption
 	if param.DialConnectionTimeout > 0 {
 		log.Debug(name, "sentinel DialConnectionTimeout:", param.DialConnectionTimeout)
-		sentinelOptions = append(sentinelOptions, redis.DialConnectTimeout(param.DialConnectionTimeout))
+		commonOptions = append(commonOptions, redis.DialConnectTimeout(param.DialConnectionTimeout))
 	}
 	if param.DialReadTimeout > 0 {
 		log.Debug(name, "sentinel DialReadTimeout:", param.DialReadTimeout)
-		sentinelOptions = append(sentinelOptions, redis.DialReadTimeout(param.DialReadTimeout))
+		commonOptions = append(commonOptions, redis.DialReadTimeout(param.DialReadTimeout))
 	}
 	if param.DialWriteTimeout > 0 {
 		log.Debug(name, "sentinel DialWriteTimeout:", param.DialWriteTimeout)
-		sentinelOptions = append(sentinelOptions, redis.DialWriteTimeout(param.DialWriteTimeout))
+		commonOptions = append(commonOptions, redis.DialWriteTimeout(param.DialWriteTimeout))
 	}
 
 	if u.Scheme == "rediss+sentinel" {
-		sentinelOptions = append(sentinelOptions, redis.DialUseTLS(true))
+		commonOptions = append(commonOptions, redis.DialUseTLS(true))
 	}
 
-	// Apply Sentinel ACL credentials if provided via query params
+	// sentinelOptions are used to dial the sentinels. Sentinels can be protected by
+	// their own ACL user, set with the sentinel_username and sentinel_password
+	// query parameters; these credentials are never sent to the master.
+	sentinelOptions := append([]redis.DialOption{}, commonOptions...)
 	q := u.Query()
-	if su := q.Get("sentinel_username"); su != "" {
-		log.Debug(name, "sentinel has username")
+	if su := q.Get(cache.SentinelUsernameParam); su != "" {
+		log.Debug(name, "sentinel has username:", su)
 		sentinelOptions = append(sentinelOptions, redis.DialUsername(su))
 	}
-	if sp := q.Get("sentinel_password"); sp != "" {
+	if sp := q.Get(cache.SentinelPasswordParam); sp != "" {
 		log.Debug(name, "sentinel has password")
 		sentinelOptions = append(sentinelOptions, redis.DialPassword(sp))
 	}
 
-	redisOptions := sentinelOptions
-
+	// redisOptions are used to dial the master, authenticated with the user info of the URL
+	redisOptions := append([]redis.DialOption{}, commonOptions...)
 	if u.User != nil {
 		username := u.User.Username()
 		// Only adding for debugging when username is explicitly set
